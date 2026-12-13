@@ -54,3 +54,19 @@ jobs:
         with:
           name: windows-app
           path: app/build/windows/x64/runner/Release/
+
+  release:
+    needs: [android, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publish download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd windows-app && zip -qr ../file-share-windows.zip .)
+          cp android-app/app-release.apk file-share.apk
+          gh release create "v${{ github.run_number }}" file-share.apk file-share-windows.zip --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "File Share build ${{ github.run_number }}" --notes "Test build. Transfers are not encrypted, use on your home Wi-Fi only."

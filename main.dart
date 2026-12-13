@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -7,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 const port = 8080;
+const findPort = 8081;
 
 void main() => runApp(const MaterialApp(title: 'File Share', home: Home()));
 
@@ -26,6 +29,10 @@ class _HomeState extends State<Home> {
   int wrongTries = 0;
   HttpServer? server;
   final received = <File>[];
+  final nearby = <String, String>{}; // IP address -> device type
+  final myIps = <String>{};
+  RawDatagramSocket? finder;
+  Timer? findTimer;
 
   static String newPin() => (100000 + Random.secure().nextInt(900000)).toString();
 
@@ -33,11 +40,14 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     startReceiving();
+    startFinding();
   }
 
   @override
   void dispose() {
     server?.close(force: true);
+    findTimer?.cancel();
+    finder?.close();
     ipBox.dispose();
     pinBox.dispose();
     super.dispose();
@@ -45,6 +55,59 @@ class _HomeState extends State<Home> {
 
   void show(String text) {
     if (mounted) setState(() => status = text);
+  }
+
+  // ---------- Find nearby devices ----------
+  Future<void> startFinding() async {
+    try {
+      final socket =
+          await RawDatagramSocket.bind(InternetAddress.anyIPv4, findPort);
+      finder = socket;
+      socket.broadcastEnabled = true;
+      socket.listen(heard, onError: (_) {});
+      findTimer = Timer.periodic(const Duration(seconds: 3), (_) => hello());
+      await hello();
+    } catch (_) {
+      // Finding is optional. Typing the IP address still works.
+    }
+  }
+
+  Future<void> hello() async {
+    try {
+      final nets = await NetworkInterface.list(type: InternetAddressType.IPv4);
+      final targets = {'255.255.255.255'};
+      for (final net in nets) {
+        for (final a in net.addresses) {
+          myIps.add(a.address);
+          final last = a.address.lastIndexOf('.');
+          targets.add('${a.address.substring(0, last)}.255');
+        }
+      }
+      for (final target in targets) {
+        tell(target, 'HELLO');
+      }
+    } catch (_) {}
+  }
+
+  void tell(String ip, String word) {
+    try {
+      finder?.send(utf8.encode('FILESHARE|$word|${Platform.operatingSystem}'),
+          InternetAddress(ip), findPort);
+    } catch (_) {}
+  }
+
+  void heard(RawSocketEvent event) {
+    if (event != RawSocketEvent.read) return;
+    final packet = finder?.receive();
+    if (packet == null) return;
+    final ip = packet.address.address;
+    final parts = utf8.decode(packet.data, allowMalformed: true).split('|');
+    if (parts.length != 3 || parts[0] != 'FILESHARE' || myIps.contains(ip)) {
+      return;
+    }
+    // Answer directly, so the other device finds this one too
+    if (parts[1] == 'HELLO') tell(ip, 'HERE');
+    if (mounted && nearby[ip] != parts[2]) setState(() => nearby[ip] = parts[2]);
   }
 
   // ---------- Receive ----------
@@ -123,14 +186,14 @@ class _HomeState extends State<Home> {
   }
 
   // ---------- Send ----------
-  Future<void> send() async {
+  Future<void> send(FileType type) async {
     final host = ipBox.text.trim();
     final code = pinBox.text.trim();
     if (host.isEmpty || code.isEmpty) {
       show('Type the other device IP and PIN first');
       return;
     }
-    final picked = await FilePicker.platform.pickFiles(allowMultiple: true);
+    final picked = await FilePicker.platform.pickFiles(allowMultiple: true, type: type);
     if (picked == null) return;
 
     setState(() => sending = true);
@@ -188,6 +251,16 @@ class _HomeState extends State<Home> {
           SelectableText('IP:\n$myAddress', style: const TextStyle(fontSize: 20)),
           SelectableText('PIN: $pin', style: const TextStyle(fontSize: 28)),
           const Divider(height: 32),
+          const Text('Nearby devices (tap one)'),
+          if (nearby.isEmpty) const Text('Searching...'),
+          for (final device in nearby.entries)
+            ListTile(
+              leading: const Icon(Icons.devices),
+              title: Text('${device.value} device'),
+              subtitle: Text(device.key),
+              selected: ipBox.text == device.key,
+              onTap: () => setState(() => ipBox.text = device.key),
+            ),
           TextField(
             controller: ipBox,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -199,9 +272,16 @@ class _HomeState extends State<Home> {
             decoration: const InputDecoration(labelText: 'Other device PIN'),
           ),
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: sending ? null : send,
-            child: const Text('Choose files and send'),
+          FilledButton.icon(
+            onPressed: sending ? null : () => send(FileType.media),
+            icon: const Icon(Icons.photo_library),
+            label: const Text('Send photos and videos'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: sending ? null : () => send(FileType.any),
+            icon: const Icon(Icons.insert_drive_file),
+            label: const Text('Send any file'),
           ),
           const SizedBox(height: 16),
           Text(status),

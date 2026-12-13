@@ -28,6 +28,8 @@ iPhone: in `ios/Runner/Info.plist`, add these lines inside `<dict>`:
 
     <key>NSLocalNetworkUsageDescription</key>
     <string>Used to send and receive files on your Wi-Fi.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Used to choose photos and videos to send.</string>
 
 ## 4. Run it
 - Android: turn on USB debugging, connect the phone, run `flutter run`
@@ -37,7 +39,8 @@ iPhone: in `ios/Runner/Info.plist`, add these lines inside `<dict>`:
 
 ## 5. Use it
 1. Connect both devices to the same Wi-Fi and open the app on both.
-2. On the sender, type the receiver's IP and PIN, then choose files.
+2. On the sender, tap the receiver under Nearby devices (or type its IP), type its PIN, then choose what to send.
+   iPhone cannot list nearby devices yet, so type the IP there.
 3. A device without the app can open `http://IP:8080` in a browser and send.
 4. On phones, tap a received file to save or share it. On Windows, files go to Downloads.
 
