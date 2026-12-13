@@ -11,6 +11,7 @@ import 'library.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'share.dart';
+import 'web.dart';
 
 final share = Sharer();
 
@@ -118,13 +119,14 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Folders', 'Music', 'File Transfer', 'Me'];
+    const titles = ['Folders', 'Music', 'YouTube', 'File Transfer', 'Me'];
     return Scaffold(
       appBar: AppBar(title: Text(titles[tab])),
       body: switch (tab) {
         0 => hasLibrary ? const FoldersView() : const PickAndPlay(music: false),
         1 => hasLibrary ? const MusicView() : const PickAndPlay(music: true),
-        2 => const TransferPage(),
+        2 => const YouTubeView(),
+        3 => const TransferPage(),
         _ => const MePage(),
       },
       floatingActionButton: tab == 0
@@ -136,6 +138,7 @@ class _HomeState extends State<Home> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.folder), label: 'Local'),
           NavigationDestination(icon: Icon(Icons.music_note), label: 'Music'),
+          NavigationDestination(icon: Icon(Icons.smart_display), label: 'YouTube'),
           NavigationDestination(icon: Icon(Icons.swap_horiz), label: 'Transfer'),
           NavigationDestination(icon: Icon(Icons.person), label: 'Me'),
         ],
@@ -469,6 +472,7 @@ class MePage extends StatelessWidget {
     return ListView(
       children: [
         row(context, Icons.history, 'Transfer history', const HistoryPage()),
+        row(context, Icons.download, 'Download from link', DownloadPage(share: share)),
         row(context, Icons.palette, 'App theme', const ThemePage()),
         row(context, Icons.settings, 'Settings', const SettingsPage()),
         row(context, Icons.help, 'Help', const ShareWithPage()),
