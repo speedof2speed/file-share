@@ -9,7 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'share.dart';
 
-final share = Share();
+final share = Sharer();
 
 const videoTypes = ['mp4', 'mkv', 'mov', 'avi', 'webm', '3gp', 'm4v', 'ts'];
 const audioTypes = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'];
@@ -318,7 +318,7 @@ class _ReceivePageState extends State<ReceivePage> {
   void initState() {
     super.initState();
     share.receiving = true;
-    share.pin = Share.newPin();
+    share.pin = Sharer.newPin();
     share.status = '';
     share.announce();
     timer = Timer.periodic(const Duration(seconds: 3), (_) => share.announce());

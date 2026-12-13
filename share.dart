@@ -24,7 +24,7 @@ class Item {
       j['path'] as String, j['sent'] as bool, DateTime.parse(j['time'] as String));
 }
 
-class Share extends ChangeNotifier {
+class Sharer extends ChangeNotifier {
   String pin = newPin();
   String status = '';
   bool receiving = false; // files are accepted only on the Receive screen
