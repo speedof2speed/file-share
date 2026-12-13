@@ -96,7 +96,13 @@ class Sharer extends ChangeNotifier {
   Future<void> readMyIps() async {
     try {
       final nets = await NetworkInterface.list(type: InternetAddressType.IPv4);
-      myIps = [for (final n in nets) for (final a in n.addresses) a.address];
+      // Skip mobile data and VPN: the other device cannot reach those
+      final mobile = RegExp(r'^(rmnet|ccmni|pdp|v4-|tun|utun|dummy|ipsec|clat)');
+      myIps = [
+        for (final n in nets)
+          if (!mobile.hasMatch(n.name))
+            for (final a in n.addresses) a.address
+      ];
     } catch (_) {
       myIps = [];
     }

@@ -204,7 +204,10 @@ class TransferPage extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Row(children: [
-          bigButton('SEND', Icons.upload, Colors.teal, () => go(context, const SendPage())),
+          bigButton('SEND', Icons.upload, Colors.teal, () async {
+            final paths = await chooseFiles(context);
+            if (paths.isNotEmpty && context.mounted) go(context, SendPage(paths: paths));
+          }),
           const SizedBox(width: 16),
           bigButton('RECEIVE', Icons.download, Colors.deepOrange,
               () => go(context, const ReceivePage())),
@@ -232,15 +235,21 @@ class TransferPage extends StatelessWidget {
   }
 }
 
+const noNetworkText = 'Not connected. Join the same Wi-Fi on both devices, or turn on '
+    'the hotspot on one phone and connect the other to it. Mobile data is not used.';
+
+Widget noNetworkCard() => const Card(
+      child: ListTile(leading: Icon(Icons.wifi_off), title: Text(noNetworkText)),
+    );
+
 class SendPage extends StatefulWidget {
-  const SendPage({super.key});
+  const SendPage({super.key, required this.paths});
+  final List<String> paths;
   @override
   State<SendPage> createState() => _SendPageState();
 }
 
 class _SendPageState extends State<SendPage> {
-  final ipBox = TextEditingController();
-  final pinBox = TextEditingController();
   Timer? timer;
 
   @override
@@ -255,59 +264,74 @@ class _SendPageState extends State<SendPage> {
   @override
   void dispose() {
     timer?.cancel();
-    ipBox.dispose();
-    pinBox.dispose();
     super.dispose();
   }
 
-  Future<void> choose() async {
-    final host = ipBox.text.trim();
-    final code = pinBox.text.trim();
-    if (host.isEmpty || code.isEmpty) {
-      share.show('Tap a device and type its PIN first');
-      return;
+  // Ask for the PIN (and the IP address, if no device was tapped), then send
+  Future<void> connect(String? ip) async {
+    var host = ip ?? '';
+    var code = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Connect'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (ip == null)
+            TextField(
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Other device IP'),
+              onChanged: (v) => host = v.trim(),
+            ),
+          TextField(
+            autofocus: ip != null,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'PIN shown on the other device'),
+            onChanged: (v) => code = v.trim(),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
+        ],
+      ),
+    );
+    if (ok == true && host.isNotEmpty && code.isNotEmpty) {
+      await share.send(widget.paths, host, code);
     }
-    final paths = await chooseFiles(context);
-    if (paths.isNotEmpty) await share.send(paths, host, code);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Send')),
+      appBar: AppBar(title: Text('Send ${widget.paths.length} file(s)')),
       body: ListenableBuilder(
         listenable: share,
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (share.myIps.isEmpty) noNetworkCard(),
             const Text('On the other device, tap RECEIVE. Then tap it here.'),
+            const SizedBox(height: 8),
             if (share.nearby.isEmpty)
               const ListTile(leading: Icon(Icons.radar), title: Text('Searching...')),
             for (final device in share.nearby.entries)
-              ListTile(
-                leading: const Icon(Icons.devices),
-                title: Text('${device.value} device'),
-                subtitle: Text(device.key),
-                selected: ipBox.text == device.key,
-                onTap: () => setState(() => ipBox.text = device.key),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.devices),
+                  title: Text('${device.value} device'),
+                  subtitle: Text(device.key),
+                  enabled: !share.sending,
+                  onTap: () => connect(device.key),
+                ),
               ),
-            TextField(
-              controller: ipBox,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Other device IP'),
-            ),
-            TextField(
-              controller: pinBox,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Other device PIN'),
+            TextButton(
+              onPressed: share.sending ? null : () => connect(null),
+              child: const Text('Not listed? Enter IP address'),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: share.sending ? null : choose,
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Choose files and send'),
-            ),
-            const SizedBox(height: 16),
+            if (share.sending) const LinearProgressIndicator(),
             Text(share.status),
           ],
         ),
@@ -352,6 +376,7 @@ class _ReceivePageState extends State<ReceivePage> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (share.myIps.isEmpty) noNetworkCard(),
             const Text('Keep this screen open'),
             SelectableText('PIN: ${share.pin}', style: const TextStyle(fontSize: 32)),
             SelectableText(
