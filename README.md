@@ -14,9 +14,9 @@ Open a terminal and run:
 
     flutter create --platforms=android,ios,windows file_share
     cd file_share
-    flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider
+    flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video
 
-Replace `lib/main.dart` with the `main.dart` file you downloaded.
+Copy `main.dart` and `share.dart` into `lib/`.
 Delete `test/widget_test.dart`.
 
 ## 3. Permissions
@@ -39,7 +39,7 @@ iPhone: in `ios/Runner/Info.plist`, add these lines inside `<dict>`:
 
 ## 5. Use it
 1. Connect both devices to the same Wi-Fi and open the app on both.
-2. On the sender, tap the receiver under Nearby devices (or type its IP), type its PIN, then choose what to send.
+2. Tap RECEIVE on one device and SEND on the other. Tap the device, type its PIN, choose files.
    iPhone cannot list nearby devices yet, so type the IP there.
 3. A device without the app can open `http://IP:8080` in a browser and send.
 4. On phones, tap a received file to save or share it. On Windows, files go to Downloads.
