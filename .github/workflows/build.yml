@@ -22,6 +22,10 @@ jobs:
           cp *.dart app/lib/
           rm app/test/widget_test.dart
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
+      # Android's code checker crashes on a plugin, so skip it for release builds
+      - name: Skip release lint
+        run: |
+          echo 'subprojects { tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false } }' >> app/android/build.gradle.kts
       - name: Build APK
         working-directory: app
         run: |
