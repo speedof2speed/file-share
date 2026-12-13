@@ -14,9 +14,9 @@ Open a terminal and run:
 
     flutter create --platforms=android,ios,windows file_share
     cd file_share
-    flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video
+    flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video photo_manager
 
-Copy `main.dart` and `share.dart` into `lib/`.
+Copy all the `.dart` files into `lib/`.
 Delete `test/widget_test.dart`.
 
 ## 3. Permissions

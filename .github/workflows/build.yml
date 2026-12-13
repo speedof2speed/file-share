@@ -19,13 +19,13 @@ jobs:
       - name: Create project
         run: |
           flutter create --platforms=android --project-name file_share app
-          cp main.dart share.dart app/lib/
+          cp *.dart app/lib/
           rm app/test/widget_test.dart
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
       - name: Build APK
         working-directory: app
         run: |
-          flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video
+          flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video photo_manager
           flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
@@ -43,12 +43,12 @@ jobs:
       - name: Create project
         run: |
           flutter create --platforms=windows --project-name file_share app
-          Copy-Item main.dart,share.dart app/lib/
+          Copy-Item *.dart app/lib/
           Remove-Item app/test/widget_test.dart
       - name: Build Windows app
         working-directory: app
         run: |
-          flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video
+          flutter pub add file_picker:^10.3.0 share_plus:^11.0.0 path_provider media_kit media_kit_video media_kit_libs_video photo_manager
           flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:

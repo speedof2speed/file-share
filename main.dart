@@ -4,9 +4,12 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:photo_manager/photo_manager.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'library.dart';
+import 'player.dart';
+import 'settings.dart';
 import 'share.dart';
 
 final share = Sharer();
@@ -29,10 +32,17 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   share.start();
-  runApp(MaterialApp(
-    title: 'File Share',
-    theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark),
-    home: const Home(),
+  settings.load();
+  runApp(ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) => MaterialApp(
+      title: 'File Share',
+      theme: ThemeData(
+        colorSchemeSeed: themeColors[settings.color],
+        brightness: settings.dark ? Brightness.dark : Brightness.light,
+      ),
+      home: const Home(),
+    ),
   ));
 }
 
@@ -48,7 +58,7 @@ void openFile(BuildContext context, String path, String name) {
   }
   final type = typeOf(name);
   if (videoTypes.contains(type) || audioTypes.contains(type)) {
-    go(context, PlayerPage(path: path, name: name));
+    play(context, [Clip(name, () async => path)]);
   } else if (photoTypes.contains(type)) {
     go(
         context,
@@ -94,22 +104,32 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  int tab = 2;
+  int tab = 0;
+
+  void playLast() {
+    final path = settings.lastPath;
+    if (path == null || !File(path).existsSync()) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Nothing played yet')));
+      return;
+    }
+    play(context, [Clip(File(path).uri.pathSegments.last, () async => path)]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Local', 'Music', 'File Share', 'Me'];
+    const titles = ['Folders', 'Music', 'File Transfer', 'Me'];
     return Scaffold(
       appBar: AppBar(title: Text(titles[tab])),
-      body: ListenableBuilder(
-        listenable: share,
-        builder: (context, _) => switch (tab) {
-          0 => const FilesPage(music: false),
-          1 => const FilesPage(music: true),
-          2 => const TransferPage(),
-          _ => const MePage(),
-        },
-      ),
+      body: switch (tab) {
+        0 => hasLibrary ? const FoldersView() : const PickAndPlay(music: false),
+        1 => hasLibrary ? const MusicView() : const PickAndPlay(music: true),
+        2 => const TransferPage(),
+        _ => const MePage(),
+      },
+      floatingActionButton: tab == 0
+          ? FloatingActionButton(onPressed: playLast, child: const Icon(Icons.play_arrow))
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
@@ -124,37 +144,36 @@ class _HomeState extends State<Home> {
   }
 }
 
-class FilesPage extends StatelessWidget {
-  const FilesPage({super.key, required this.music});
-  final bool music;
-
-  Future<void> open(BuildContext context) async {
-    final picked = await FilePicker.platform
-        .pickFiles(type: music ? FileType.audio : FileType.video);
-    final path = picked?.files.single.path;
-    if (path == null || !context.mounted) return;
-    go(context, PlayerPage(path: path, name: picked!.files.single.name));
-  }
+class MusicView extends StatelessWidget {
+  const MusicView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final items = share.history
-        .where((i) => !i.sent)
-        .where((i) => !music || audioTypes.contains(typeOf(i.name)))
-        .toList();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        FilledButton.icon(
-          onPressed: () => open(context),
-          icon: const Icon(Icons.play_arrow),
-          label: Text(music ? 'Play music from this device' : 'Play a video from this device'),
-        ),
-        const SizedBox(height: 16),
-        Text(music ? 'Received music' : 'Received files'),
-        if (items.isEmpty) const ListTile(title: Text('Nothing yet')),
-        for (final item in items) fileTile(item),
-      ],
+    return Loader<List<AssetEntity>>(
+      load: () => everything(RequestType.audio),
+      builder: (context, songs) => MediaList(items: songs, shuffle: true),
+    );
+  }
+}
+
+// For Windows: choose files to play
+class PickAndPlay extends StatelessWidget {
+  const PickAndPlay({super.key, required this.music});
+  final bool music;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: FilledButton.icon(
+        icon: const Icon(Icons.play_arrow),
+        label: Text(music ? 'Choose music to play' : 'Choose videos to play'),
+        onPressed: () async {
+          final picked = await FilePicker.platform.pickFiles(
+              allowMultiple: true, type: music ? FileType.audio : FileType.video);
+          if (picked == null || !context.mounted) return;
+          play(context, [for (final f in picked.files) Clip(f.name, () async => f.path)]);
+        },
+      ),
     );
   }
 }
@@ -241,16 +260,15 @@ class _SendPageState extends State<SendPage> {
     super.dispose();
   }
 
-  Future<void> choose(FileType type) async {
+  Future<void> choose() async {
     final host = ipBox.text.trim();
     final code = pinBox.text.trim();
     if (host.isEmpty || code.isEmpty) {
       share.show('Tap a device and type its PIN first');
       return;
     }
-    final picked = await FilePicker.platform.pickFiles(allowMultiple: true, type: type);
-    if (picked == null) return;
-    await share.send([for (final f in picked.files) f.path!], host, code);
+    final paths = await chooseFiles(context);
+    if (paths.isNotEmpty) await share.send(paths, host, code);
   }
 
   @override
@@ -285,15 +303,9 @@ class _SendPageState extends State<SendPage> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: share.sending ? null : () => choose(FileType.media),
-              icon: const Icon(Icons.photo_library),
-              label: const Text('Send photos and videos'),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: share.sending ? null : () => choose(FileType.any),
-              icon: const Icon(Icons.insert_drive_file),
-              label: const Text('Send any file'),
+              onPressed: share.sending ? null : choose,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Choose files and send'),
             ),
             const SizedBox(height: 16),
             Text(share.status),
@@ -420,54 +432,112 @@ class HistoryPage extends StatelessWidget {
 class MePage extends StatelessWidget {
   const MePage({super.key});
 
+  Widget row(BuildContext context, IconData icon, String text, Widget page) => ListTile(
+        leading: Icon(icon),
+        title: Text(text),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => go(context, page),
+      );
+
   @override
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        ListTile(
-          leading: const Icon(Icons.smartphone),
-          title: const Text('This device'),
-          subtitle: Text(Platform.operatingSystem),
-        ),
-        const ListTile(
-          leading: Icon(Icons.lock_open),
-          title: Text('Security'),
-          subtitle: Text('Transfers are not encrypted. Use your home Wi-Fi only.'),
-        ),
+        row(context, Icons.history, 'Transfer history', const HistoryPage()),
+        row(context, Icons.palette, 'App theme', const ThemePage()),
+        row(context, Icons.settings, 'Settings', const SettingsPage()),
+        row(context, Icons.help, 'Help', const ShareWithPage()),
       ],
     );
   }
 }
 
-class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.path, required this.name});
-  final String path;
-  final String name;
-  @override
-  State<PlayerPage> createState() => _PlayerPageState();
-}
-
-class _PlayerPageState extends State<PlayerPage> {
-  final player = Player();
-  late final controller = VideoController(player);
-
-  @override
-  void initState() {
-    super.initState();
-    player.open(Media(widget.path));
-  }
-
-  @override
-  void dispose() {
-    player.dispose();
-    super.dispose();
-  }
+class ThemePage extends StatelessWidget {
+  const ThemePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
-      body: Center(child: Video(controller: controller)),
+      appBar: AppBar(title: const Text('App theme')),
+      body: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SwitchListTile(
+              title: const Text('Dark mode'),
+              value: settings.dark,
+              onChanged: (v) {
+                settings.dark = v;
+                settings.save();
+              },
+            ),
+            Wrap(spacing: 12, children: [
+              for (var i = 0; i < themeColors.length; i++)
+                IconButton(
+                  iconSize: 48,
+                  color: themeColors[i],
+                  icon: Icon(settings.color == i ? Icons.check_circle : Icons.circle),
+                  onPressed: () {
+                    settings.color = i;
+                    settings.save();
+                  },
+                ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => ListView(
+          children: [
+            SwitchListTile(
+              title: const Text('Resume'),
+              subtitle: const Text('Continue from where you stopped'),
+              value: settings.resume,
+              onChanged: (v) {
+                settings.resume = v;
+                settings.save();
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Play next automatically'),
+              value: settings.autoNext,
+              onChanged: (v) {
+                settings.autoNext = v;
+                settings.save();
+              },
+            ),
+            ListTile(
+              title: const Text('Clear history'),
+              subtitle: const Text('Transfer and playback history. Files are not deleted.'),
+              onTap: () {
+                share.clearHistory();
+                settings.positions.clear();
+                settings.lastPath = null;
+                settings.save();
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('History cleared')));
+              },
+            ),
+            const ListTile(
+              title: Text('Security'),
+              subtitle: Text('Transfers are not encrypted. Use your home Wi-Fi only.'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

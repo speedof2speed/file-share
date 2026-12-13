@@ -84,6 +84,14 @@ class Sharer extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> clearHistory() async {
+    history.clear();
+    notifyListeners();
+    try {
+      await (await historyFile()).delete();
+    } catch (_) {}
+  }
+
   // ---------- Find nearby devices ----------
   Future<void> readMyIps() async {
     try {
